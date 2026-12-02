@@ -134,3 +134,34 @@ canvas {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+/* ---------- power-ups & reactions ---------- */
+.powerup {
+  background: #101a30; border: 1px solid var(--accent-2);
+  border-radius: 999px; padding: 6px 10px; font-size: 14px;
+}
+.powerups { display: flex; gap: 8px; }
+.react-bar {
+  position: fixed; top: 58px; right: 14px; z-index: 6;
+  display: flex; gap: 4px; flex-direction: column;
+}
+button.react {
+  background: rgba(16, 26, 48, .8); border: 1px solid var(--line);
+  border-radius: 12px; font-size: 20px; padding: 4px 8px;
+}
+.emoji-rain {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  z-index: 4; border-radius: 16px;
+}
+.emoji-rain span {
+  position: absolute; font-size: 26px; animation: fall 2.2s ease-in forwards;
+}
+@keyframes fall {
+  from { transform: translateY(-8%) rotate(0deg); opacity: 1; }
+  to   { transform: translateY(420%) rotate(24deg); opacity: 0; }
+}
+.hint-word { color: var(--accent-2); letter-spacing: .2em; }
+#phone-form { display: flex; gap: 8px; }
+#phone-form input { flex: 1; }
+.fineprint label { cursor: pointer; }
+

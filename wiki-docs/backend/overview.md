@@ -21,10 +21,13 @@ All messages are JSON `{ type, ... }`. No authentication: identity is the random
 | type | Fields | Business rule |
 |---|---|---|
 | `join` | `code, nickname?, id?` | Join or rejoin; an existing `id` recovers the seat. Full room (8) → error. |
+| `spectate` | `code, nickname?` | Watch the room without a seat; receives every broadcast, cannot play. |
 | `start` | — | Host only (`room.hostId`). |
 | `stroke` | `points[], color, width` | Artist only, only while `playing`. Sanitized server-side. |
 | `chat` | `text` | A guess; the artist cannot guess. |
-| `skip` | — | Artist only; expires the round. |
+| `skip` | — | Artist only; expires the round (the Game Master reveals the finished word). |
+| `powerup` | `kind` | `hint` / `freeze` / `snowbomb`; validated and charged by `buyPowerup()` (see [../features/powerups-and-reactions.md](../features/powerups-and-reactions.md)). |
+| `react` | `emoji` | Emoji rain; players and spectators. |
 | `phone` | `text` | Only in `telephone` mode, only by the current describer. |
 | `ping` | — | Keepalive + `lastSeen`. |
 
@@ -34,14 +37,17 @@ All messages are JSON `{ type, ... }`. No authentication: identity is the random
 |---|---|---|
 | `joined` | `id, you, state, strokes` (+ `word` if you are the artist) | Only the joining socket |
 | `player-joined` / `player-left` | `nickname?, state` | Everyone except the involved player |
-| `round-start` | `mode, state` | Everyone |
-| `your-word` | `word, mode` | **Only the artist's socket** |
+| `round-start` | `mode, state` | Everyone (+ a Game Master line) |
+| `round-over` | `mode, word, state` | Everyone — `word` is the word the round ENDED with |
+| `your-word` | `word, mode` | **Only the artist's socket** (on every relay hand-off too) |
 | `stroke` | `stroke` | Everyone except the artist |
 | `chat` | `nickname, text` | Everyone (word never included) |
 | `correct-guess` | `nickname, points, whoGuessed, state` | Everyone |
-| `round-over` | `state` | Everyone |
-| `game-over` | `standings` | Everyone |
-| `relay-reveal`, `phone-prompt`, `phone-passed` | see game modes | Everyone / the involved player |
+| `hint` | `index, letter, word` | Only the buyer's sockets |
+| `freeze` | `by, until, state` | Everyone |
+| `reaction` | `emoji, from` | Everyone (players and spectators) |
+| `game-over` | `standings, word` | Everyone |
+| `relay-reveal`, `relay-turn-over`, `phone-prompt`, `phone-passed` | see game modes | Everyone / the involved player |
 | `error` | `error` | Only the failed sender |
 
 ## Internal loop and janitor

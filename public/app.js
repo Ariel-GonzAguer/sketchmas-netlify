@@ -62,15 +62,35 @@ function handle(msg) {
       renderPlayers(msg.state);
     },
     "round-over": () => {
-      sys("Round over.");
+      sys(`The word was “${msg.word}”.`);
       strokes = [];
       redrawAll();
     },
-    "relay-reveal": () => sys("Relay complete!"),
-    "phone-prompt": () => {
-      sys(`Describe this: ${msg.prompt}`);
+    reaction: () => emojiRain(msg.emoji),
+    freeze: () => {
+      sys(`${msg.by} froze the clock — +10 seconds.`);
+      startTimer({ roundEndsAt: msg.until, turnEndsAt: null });
     },
-    "phone-passed": () => renderPlayers(msg.state),
+    hint: () => {
+      $("#g-hint").style.display = "inline";
+      $("#g-hint").textContent = msg.word;
+      sys(`A little bird sold you a letter: ${msg.word}`);
+    },
+    "relay-reveal": () => sys("Relay complete!"),
+    "relay-turn-over": () => {
+      amArtist = false; // your slice ended; wait for your-word if you're next
+      toolsEnabled(false);
+      sys("The pencil moves on…");
+    },
+    "phone-prompt": () => {
+      $("#phone-form").classList.remove("hidden");
+      $("#phone-input").focus();
+      sys("Your turn: describe what you see in words.");
+    },
+    "phone-passed": () => {
+      renderPlayers(msg.state);
+      $("#phone-form").classList.add("hidden");
+    },
     "game-over": () => showScores(msg.standings),
     pong: () => {},
     error: () => sys(`⚠ ${msg.error}`),
@@ -130,8 +150,10 @@ function onRoundStart(msg) {
   blindMode = msg?.mode === "blind";
   strokes = [];
   redrawAll();
+  $("#g-hint").style.display = "none";
   $("#g-word").textContent = amArtist ? $("#g-word").textContent : "????";
   toolsEnabled(false);
+  $("#phone-form").classList.add("hidden");
   $("#g-overlay").classList.remove("hidden");
   $("#g-overlay").innerHTML = `<div><div class="big">${modeName(msg?.mode)} round!</div>
     <p class="hint">${modeRules(msg?.mode)}</p></div>`;
@@ -286,7 +308,55 @@ $("#btn-join").addEventListener("click", () => {
   if (code.length !== 4) return sys("Room codes are 4 characters.");
   const nickname = $("#nickname").value.trim() || "Anonymous elf";
   location.hash = code;
+  if ($("#spectate").checked) return spectate(code, nickname);
   connect(code, nickname, null);
+});
+
+// ---------- spectators ----------
+function spectate(code, nickname) {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.addEventListener("open", () => {
+    ws.send(JSON.stringify({ type: "spectate", code, nickname }));
+  });
+  ws.addEventListener("message", (ev) => handle(JSON.parse(ev.data)));
+}
+
+// ---------- reactions & power-ups ----------
+
+for (const btn of document.querySelectorAll("button.react")) {
+  btn.addEventListener("click", () => send({ type: "react", emoji: btn.dataset.emoji }));
+}
+
+$("#guesser-powerups").addEventListener("click", (ev) => {
+  const kind = ev.target.dataset?.kind;
+  if (kind) send({ type: "powerup", kind });
+});
+$("#btn-snowbomb").addEventListener("click", () => send({ type: "powerup", kind: "snowbomb" }));
+
+function emojiRain(emoji) {
+  const wrap = document.createElement("div");
+  wrap.className = "emoji-rain";
+  const canvasWrap = document.querySelector(".canvas-wrap");
+  canvasWrap.append(wrap);
+  for (let i = 0; i < 8; i++) {
+    const drop = document.createElement("span");
+    drop.textContent = emoji;
+    drop.style.left = `${Math.random() * 92}%`;
+    drop.style.animationDelay = `${Math.random() * 0.6}s`;
+    wrap.append(drop);
+  }
+  setTimeout(() => wrap.remove(), 3000);
+}
+
+$("#phone-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const input = $("#phone-input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  $("#phone-form").classList.add("hidden");
+  send({ type: "phone", text });
 });
 
 $("#btn-start").addEventListener("click", () => send({ type: "start" }));

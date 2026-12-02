@@ -15,6 +15,7 @@ Welcome to Sketchmas's wiki. This is the map; each document is plain Markdown wi
 - [Game modes](features/game-modes.md) — classic, blind, relay, telephone, reverse; scoring; word packs.
 - [Secret word security](features/word-security.md) — how the word stays inside the server.
 - [Reconnection](features/reconnection.md) — seat grace, host migration, reconnect-by-id.
+- [Power-ups and reactions](features/powerups-and-reactions.md) — hint/freeze/snowbomb economy, emoji rain, spectators.
 
 **Security**
 - [Implementation](security/implementation.md) — input validation, authorization rules, size caps.
@@ -53,6 +54,7 @@ For the bare server (wire-level work): `PORT=3210 node netlify/server/index.mjs`
 1. [Game modes](features/game-modes.md) — what makes it a party game.
 2. [Secret word security](features/word-security.md) — the one secret in the system.
 3. [Reconnection](features/reconnection.md) — why a refresh doesn't kill your seat.
+4. [Power-ups and reactions](features/powerups-and-reactions.md) — the points economy and the emoji rain.
 
 ## Next steps for a new dev
 

@@ -27,6 +27,7 @@
           <button id="btn-join">Join</button>
         </div>
       </div>
+      <p class="fineprint"><label><input type="checkbox" id="spectate" style="width:auto" /> join as a quiet spectator</label></p>
       <p class="fineprint">Pick your word pack:
         <select id="pack">
           <option value="holidays" selected>Holiday classics</option>
@@ -56,7 +57,15 @@
       <span class="badge"><span id="g-mode">classic</span> · round <span id="g-round">1/5</span></span>
       <span id="g-timer" class="timer">90</span>
       <span class="badge" id="g-word">????</span>
+      <span class="badge hint-word" id="g-hint" style="display:none"></span>
     </header>
+    <div class="react-bar" id="react-bar">
+      <button class="react" data-emoji="❄️">❄️</button>
+      <button class="react" data-emoji="😱">😱</button>
+      <button class="react" data-emoji="🤣">🤣</button>
+      <button class="react" data-emoji="🔥">🔥</button>
+      <button class="react" data-emoji="🎨">🎨</button>
+    </div>
     <div class="board">
       <div class="canvas-wrap">
         <canvas id="canvas" width="800" height="600"></canvas>
@@ -67,14 +76,23 @@
           <button id="btn-eraser">🧽</button>
           <button id="btn-clear">Clear</button>
           <button id="btn-skip" class="danger">Skip word</button>
+          <button id="btn-snowbomb" class="powerup" title="Wipe the canvas (30 pts)">💣 30</button>
         </div>
       </div>
       <aside class="side">
         <ul id="g-players" class="players small"></ul>
+        <div class="powerups" id="guesser-powerups">
+          <button class="powerup" data-kind="hint" title="Reveal one letter (35 pts)">🔤 35</button>
+          <button class="powerup" data-kind="freeze" title="+10s on the clock (25 pts)">⏱️ 25</button>
+        </div>
         <div id="chat" class="chat"></div>
         <form id="chat-form">
           <input id="chat-input" placeholder="guess here…" maxlength="80" autocomplete="off" />
           <button>Send</button>
+        </form>
+        <form id="phone-form" class="hidden">
+          <input id="phone-input" placeholder="describe what you see…" maxlength="80" autocomplete="off" />
+          <button>Send to next artist</button>
         </form>
       </aside>
     </div>

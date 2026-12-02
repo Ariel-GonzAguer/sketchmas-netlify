@@ -73,6 +73,9 @@ export function createRoom(code, hostNickname, pack) {
     strokes: [],
     roundScores: [],
     chat: [],
+    spectators: new Map(), // spectatorId -> { nickname, connected }
+    usedPowerups: new Set(),
+    hints: new Map(), // playerId -> revealed letter indexes
     lastActivity: Date.now(),
   };
 }
@@ -134,6 +137,12 @@ export function pruneDisconnected(room, now) {
   return changed;
 }
 
+export function addSpectator(room, id, nickname) {
+  const name = (nickname ?? "").trim().slice(0, 20) || "Quiet mouse";
+  room.spectators.set(id, { nickname: name, connected: true });
+  return { nickname: name };
+}
+
 export function startGame(room) {
   const connected = [...room.players.values()];
   if (connected.length < MIN_PLAYERS) return { error: `need at least ${MIN_PLAYERS} players` };
@@ -141,6 +150,8 @@ export function startGame(room) {
   room.roundQueue = pickModes(connected.length >= 4 ? 5 : connected.length + 1);
   room.roundIndex = -1;
   room.usedWords = new Set();
+  room.usedPowerups = new Set();
+  room.hints = new Map();
   for (const p of room.players.values()) p.score = 0;
   return nextRound(room, Date.now());
 }
@@ -202,7 +213,12 @@ export function isArtist(room, playerId) {
 }
 
 // Guess scoring: faster = more points, drawer gets points per correct guess.
-export function scoreGuess(secondsLeft, totalSeconds) {
+// Reverse mode flips it: the SLOWER guess wins, so patience is rewarded.
+export function scoreGuess(secondsLeft, totalSeconds, reverse = false) {
+  if (reverse) {
+    const elapsed = Math.max(0, totalSeconds - secondsLeft);
+    return 60 + Math.round((Math.min(1, elapsed / totalSeconds)) * 40);
+  }
   const base = 60;
   const speedBonus = Math.round((secondsLeft / totalSeconds) * 40);
   return base + speedBonus;
@@ -215,13 +231,73 @@ export function handleGuess(room, player, text, now) {
   if (!guess) return { ignored: true };
   if (guess === room.word.toLowerCase()) {
     const secondsLeft = Math.max(0, Math.round((room.roundEndsAt - now) / 1000));
-    const points = scoreGuess(secondsLeft, ROUND_SECONDS);
+    const points = scoreGuess(secondsLeft, ROUND_SECONDS, room.mode === "reverse");
     player.score += points;
     room.roundScores.push({ id: player.id, nickname: player.nickname, points });
     return { correct: true, points, whoGuessed: room.roundScores.length };
   }
   // The word cannot leak: artists never type it, and guesses never echo.
   return { correct: false };
+}
+
+// ---------- power-ups ----------
+// Players spend their own points on small advantages; the server validates
+// every purchase and only then applies the effect.
+
+export const POWERUPS = {
+  hint: { cost: 35, forArtist: false, once: false }, // reveal one letter (buyer only)
+  freeze: { cost: 25, forArtist: false, once: true }, // +10s on the round clock
+  snowbomb: { cost: 30, forArtist: true, once: false }, // wipe the canvas clean
+};
+
+export function buyPowerup(room, player, kind, now) {
+  const def = POWERUPS[kind];
+  if (!def) return { error: "no such power-up" };
+  if (room.status !== "playing") return { error: "not playing" };
+  if (def.once && room.usedPowerups?.has(`${kind}:${player.id}`)) {
+    return { error: `${kind} already used this game` };
+  }
+  if (player.score < def.cost) return { error: "not enough points" };
+  if (def.forArtist ? !isArtist(room, player.id) : isArtist(room, player.id)) {
+    return { error: def.forArtist ? "only the artist can use this" : "not while you draw" };
+  }
+
+  player.score -= def.cost;
+  room.usedPowerups ??= new Set();
+  room.usedPowerups.add(`${kind}:${player.id}`);
+
+  if (kind === "freeze") {
+    room.roundEndsAt += 10_000;
+    return { ok: true, kind, effect: { addMs: 10_000 } };
+  }
+  if (kind === "snowbomb") {
+    room.strokes.push({ clear: true, by: player.id, at: now });
+    return { ok: true, kind, effect: { cleared: true } };
+  }
+  if (kind === "hint") {
+    // reveal a letter that hasn't been revealed to this player yet
+    const word = room.word.toLowerCase();
+    const revealed = room.hints?.get(player.id) ?? "";
+    const candidates = [...word].map((c, i) => ({ c, i })).filter(
+      ({ c, i }) => c !== " " && !revealed.includes(`${i}`),
+    );
+    if (candidates.length === 0) return { ok: true, kind, effect: { exhausted: true } };
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    room.hints ??= new Map();
+    room.hints.set(player.id, revealed + pick.i);
+    return { ok: true, kind, effect: { index: pick.i, letter: pick.c } };
+  }
+  return { error: "unhandled power-up" };
+}
+
+export function hintWord(room, playerId) {
+  // the masked word for a player who bought hints: letters revealed so far
+  const word = room.word ?? "";
+  const revealed = room.hints?.get(playerId);
+  if (!revealed) return word.replace(/[a-z]/gi, "_");
+  return [...word].map((c, i) =>
+    c === " " || revealed.includes(`${i}`) ? c : c.match(/[a-z]/i) ? "_" : c,
+  ).join("");
 }
 
 export function tick(room, now) {
@@ -238,8 +314,14 @@ export function tick(room, now) {
     return events;
   }
   if (room.roundEndsAt && now >= room.roundEndsAt) {
+    const finishedWord = room.word; // the round that is ending: safe to reveal now
+    const finishedMode = room.mode;
     const r = nextRound(room, now);
-    events.push(r.finished ? { type: "game-over" } : { type: "round-over", mode: room.mode });
+    if (r.finished) {
+      events.push({ type: "game-over", word: finishedWord, mode: finishedMode });
+    } else {
+      events.push({ type: "round-over", mode: finishedMode, word: finishedWord });
+    }
   }
   return events;
 }
@@ -270,6 +352,7 @@ export function publicState(room) {
     roundScores: room.roundScores,
     roundEndsAt: room.roundEndsAt,
     turnEndsAt: room.turnEndsAt,
+    spectators: [...room.spectators.values()].map((s) => s.nickname),
     relay: null,
     telephone: null,
   };

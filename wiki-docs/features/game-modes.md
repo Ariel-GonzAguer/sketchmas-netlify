@@ -10,7 +10,7 @@ Five modes rotate per game. The queue is built by `pickModes(count)` in `src/gam
 | `blind` | 1 per round | The artist draws **without seeing their own ink** (the client skips live redraw). | `public/app.js` (`blindMode`) |
 | `relay` | everyone, 15 s each | One collective drawing: each artist continues the previous slice. | `room.relay`, `beginRelayTurn()` |
 | `telephone` | 1 draws, another describes | A draw → text → draw chain (broken telephone). | `room.telephone`, `phone` handler |
-| `reverse` | 1 per round | The slowest correct guess wins: inverted scoring concept. | `pickModes` |
+| `reverse` | 1 per round | The slowest correct guess wins: inverted scoring (`scoreGuess(..., reverse)` pays for elapsed time, not speed). | `pickModes` + `scoreGuess` |
 
 ## `relay` flow (the most complex)
 

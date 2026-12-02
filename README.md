@@ -25,6 +25,16 @@ Sketchmas is real-time multiplayer: every stroke, guess, and score tick must rea
 
 Word packs included: **Holiday classics**, **Tico holiday** (Costa Rica: tamal, farol, gallo pinto…), and **Party & potluck**.
 
+## Power-ups, reactions & spectators
+
+- **Hint (35 pts)** — buy one letter of the secret word. It arrives at your socket only; everyone else just sees the Game Master raising an eyebrow.
+- **Freeze (25 pts)** — +10 seconds on the round clock, once per game.
+- **Snowbomb (30 pts)** — the artist wipes the canvas and starts over.
+- **Emoji rain** — anyone can react mid-round: players, spectators, your uncle.
+- **Spectators** — join a room without a seat and watch the whole show live.
+
+And a **Game Master** with opinions announcing every round, guess, and surrender — local and deterministic, no external model required.
+
 ## Stack
 
 - **Client**: vanilla JS + 2D canvas — no build step, no framework.
