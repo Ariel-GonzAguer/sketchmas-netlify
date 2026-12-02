@@ -1,0 +1,332 @@
+// Sketchmas client — dumb and happy: the Netlify Server owns the truth.
+// This file renders whatever the server says and forwards input.
+
+const $ = (sel) => document.querySelector(sel);
+const views = {
+  home: $("#view-home"), lobby: $("#view-lobby"),
+  game: $("#view-game"), scores: $("#view-scores"),
+};
+
+let ws = null;
+let me = null; // { id, nickname, isHost }
+let joinedCode = null;
+let amArtist = false;
+let blindMode = false; // blind: you don't see your own strokes
+let strokes = [];
+
+function show(name) {
+  for (const [k, el] of Object.entries(views)) el.classList.toggle("hidden", k !== name);
+}
+
+function connect(code, nickname, existingId) {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.addEventListener("open", () => {
+    ws.send(JSON.stringify({ type: "join", code, nickname, id: existingId }));
+  });
+  ws.addEventListener("close", (ev) => {
+    // 1012 = server restarting (deploy / instance swap): reconnect at once
+    if (ev.code === 1012) return connect(code, nickname, me?.id);
+    setTimeout(() => { if (joinedCode) connect(joinedCode, nickname, me?.id); }, 1500);
+  });
+  ws.addEventListener("message", (ev) => {
+    const msg = JSON.parse(ev.data);
+    handle(msg);
+  });
+}
+
+// ---------- server events ----------
+
+function handle(msg) {
+  const handlers = {
+    joined: onJoined,
+    "player-joined": () => renderLobby(msg.state),
+    "player-left": () => {
+      renderPlayers(msg.state);
+      sys(`${msg.state ? "someone" : "someone"} left the room`);
+    },
+    "round-start": () => onRoundStart(msg),
+    "your-word": () => {
+      amArtist = true;
+      $("#g-word").textContent = msg.word.toUpperCase();
+      $("#g-overlay").classList.add("hidden");
+      $("#g-overlay").innerHTML = "";
+      toolsEnabled(true);
+      sys(`Your word: ${msg.word} — mode: ${msg.mode}`);
+      blindMode = msg.mode === "blind";
+    },
+    stroke: () => drawStroke(msg.stroke),
+    chat: () => addChat(msg.nickname, msg.text),
+    "correct-guess": () => {
+      const el = addChat(msg.nickname, `guessed it! +${msg.points}`, "win");
+      renderPlayers(msg.state);
+    },
+    "round-over": () => {
+      sys("Round over.");
+      strokes = [];
+      redrawAll();
+    },
+    "relay-reveal": () => sys("Relay complete!"),
+    "phone-prompt": () => {
+      sys(`Describe this: ${msg.prompt}`);
+    },
+    "phone-passed": () => renderPlayers(msg.state),
+    "game-over": () => showScores(msg.standings),
+    pong: () => {},
+    error: () => sys(`⚠ ${msg.error}`),
+  };
+  handlers[msg.type]?.(msg);
+}
+
+function onJoined(msg) {
+  me = msg.you;
+  joinedCode = msg.state.code;
+  $("#room-code").textContent = msg.state.code;
+  $("#player-count").textContent = msg.state.players.length;
+  localStorage.setItem("sketchmas-nickname", me.nickname);
+  strokes = msg.strokes ?? [];
+  if (msg.state.status === "lobby") {
+    show("lobby");
+    renderLobby(msg.state);
+  } else {
+    show("game");
+    renderPlayers(msg.state);
+    redrawAll();
+    amArtist = false;
+    $("#g-word").textContent = "????";
+    toolsEnabled(false);
+  }
+  $("#btn-start").classList.toggle("hidden", !me.isHost);
+}
+
+function renderLobby(state) {
+  show("lobby");
+  $("#player-count").textContent = state.players.length;
+  renderPlayers(state);
+}
+
+function renderPlayers(state) {
+  const list = state.players.map((p) => ({
+    ...p,
+    me: p.id === me?.id,
+    host: p.id === state.hostId,
+  }));
+  const toLi = (p) => {
+    const li = document.createElement("li");
+    li.className = `${p.me ? "me" : ""} ${p.host ? "host" : ""}`.trim();
+    li.innerHTML = `<span>${p.nickname}${p.connected ? "" : ' <span class="offline">offline</span>'}</span>` +
+      (state.status === "playing" ? `<span class="pts">${p.score}</span>` : "");
+    return li;
+  };
+  $("#lobby-players").replaceChildren(...list.map(toLi));
+  $("#g-players").replaceChildren(...list.map(toLi));
+  $("#g-round").textContent = `${Math.max(1, state.roundIndex + 1)}/${state.roundTotal}`;
+  $("#g-mode").textContent = state.mode ?? "classic";
+}
+
+function onRoundStart(msg) {
+  show("game");
+  amArtist = false;
+  blindMode = msg?.mode === "blind";
+  strokes = [];
+  redrawAll();
+  $("#g-word").textContent = amArtist ? $("#g-word").textContent : "????";
+  toolsEnabled(false);
+  $("#g-overlay").classList.remove("hidden");
+  $("#g-overlay").innerHTML = `<div><div class="big">${modeName(msg?.mode)} round!</div>
+    <p class="hint">${modeRules(msg?.mode)}</p></div>`;
+  setTimeout(() => {
+    if (!amArtist) $("#g-overlay").classList.add("hidden");
+  }, 2600);
+  renderPlayers(msg.state);
+  startTimer(msg.state);
+}
+
+const MODE_NAMES = {
+  classic: "Classic", blind: "Blind ink", relay: "Relay", telephone: "Telephone", reverse: "Shush!",
+};
+const MODE_RULES = {
+  classic: "One of you draws, the rest guess in the chat.",
+  blind: "The artist draws without seeing their own ink.",
+  relay: "Each artist gets 15s to continue the previous slice.",
+  telephone: "Draw, describe in text, draw again from the text.",
+  reverse: "The slowest correct guess wins — no rush.",
+};
+const modeName = (m) => MODE_NAMES[m] ?? "Mystery";
+const modeRules = (m) => MODE_RULES[m] ?? "Good luck out there.";
+
+// ---------- timer ----------
+
+let timerHandle = null;
+function startTimer(state) {
+  clearInterval(timerHandle);
+  const endsAt = state?.turnEndsAt ?? state?.roundEndsAt ?? Date.now();
+  const tick = () => {
+    const left = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+    const el = $("#g-timer");
+    el.textContent = left;
+    el.classList.toggle("low", left <= 10);
+    if (left <= 0) clearInterval(timerHandle);
+  };
+  tick();
+  timerHandle = setInterval(tick, 500);
+}
+
+// ---------- canvas ----------
+
+const canvas = $("#canvas");
+const ctx = canvas.getContext("2d");
+
+function drawStroke(s) {
+  if (s.relayBoundary) {
+    // relay slice boundary: don't draw anything, it's a separator marker
+    return;
+  }
+  if (s.clear) {
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return;
+  }
+  const [x0, y0] = denorm(s.points[0]);
+  ctx.strokeStyle = s.color;
+  ctx.lineWidth = s.width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  for (let i = 1; i < s.points.length; i++) {
+    const [x, y] = denorm(s.points[i]);
+    ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+
+const denorm = ([x, y]) => [x * canvas.width, y * canvas.height];
+const norm = (x, y) => [x / canvas.width, y / canvas.height];
+
+function redrawAll() {
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (const s of strokes) drawStroke(s);
+}
+
+// blind mode: the artist draws on a frozen backdrop (no live feedback)
+let blindSaved = null;
+
+function beginStroke() { return { color: $("#color").value, width: Number($("#width").value), points: [] }; }
+let current = null;
+
+canvas.addEventListener("pointerdown", (ev) => {
+  if (!amArtist) return;
+  canvas.setPointerCapture(ev.pointerId);
+  current = beginStroke();
+  addPoint(ev);
+});
+canvas.addEventListener("pointermove", (ev) => {
+  if (!current) return;
+  addPoint(ev);
+});
+canvas.addEventListener("pointerup", () => {
+  if (!current) return;
+  if (current.points.length < 2) current.points.push(current.points[0]);
+  strokes.push(current);
+  send({ type: "stroke", ...current });
+  current = null;
+});
+
+function addPoint(ev) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (ev.clientX - rect.left) / rect.width;
+  const y = (ev.clientY - rect.top) / rect.height;
+  current.points.push([x, y]);
+  if (!blindMode) drawStroke(current); // blind artists draw blind
+}
+
+function toolsEnabled(on) {
+  $("#tools").style.visibility = on ? "visible" : "hidden";
+}
+
+$("#btn-clear").addEventListener("click", () => {
+  if (!amArtist) return;
+  const clearStroke = { clear: true, points: [] };
+  strokes.push(clearStroke);
+  send({ type: "stroke", ...clearStroke });
+});
+
+$("#btn-skip").addEventListener("click", () => send({ type: "skip" }));
+
+// ---------- chat / guessing ----------
+
+$("#chat-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const input = $("#chat-input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  if (amArtist) return sys("You're drawing — no hints!");
+  send({ type: "chat", text });
+});
+
+// ---------- lobby actions ----------
+
+$("#btn-create").addEventListener("click", async () => {
+  const nickname = $("#nickname").value.trim() || "Anonymous elf";
+  const pack = $("#pack").value;
+  const res = await fetch("/api/rooms", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nickname, pack }),
+  });
+  const { code } = await res.json();
+  location.hash = code;
+  connect(code, nickname, null);
+});
+
+$("#btn-join").addEventListener("click", () => {
+  const code = $("#join-code").value.trim().toUpperCase();
+  if (code.length !== 4) return sys("Room codes are 4 characters.");
+  const nickname = $("#nickname").value.trim() || "Anonymous elf";
+  location.hash = code;
+  connect(code, nickname, null);
+});
+
+$("#btn-start").addEventListener("click", () => send({ type: "start" }));
+$("#btn-leave").addEventListener("click", () => {
+  ws?.close();
+  ws = null; joinedCode = null;
+  show("home");
+});
+$("#btn-again").addEventListener("click", () => {
+  show("home");
+});
+
+// ---------- chat helpers ----------
+
+function addChat(nickname, text, cls = "") {
+  const line = document.createElement("div");
+  if (cls) line.className = cls;
+  line.innerHTML = `<span class="nick"></span><span class="txt"></span>`;
+  line.querySelector(".nick").textContent = `${nickname}:`;
+  line.querySelector(".txt").textContent = text;
+  const box = $("#chat");
+  box.append(line);
+  box.scrollTop = box.scrollHeight;
+  return line;
+}
+function sys(text) { addChat("✨", text, "sys"); }
+
+function send(obj) {
+  ws?.send(JSON.stringify(obj));
+}
+
+// keep the seat warm: a ping every 20s doubles as liveness
+setInterval(() => { if (ws?.readyState === 1) send({ type: "ping" }); }, 20_000);
+
+// ---------- boot ----------
+
+$("#nickname").value = localStorage.getItem("sketchmas-nickname") ?? "";
+redrawAll();
+const fromHash = location.hash.replace("#", "").toUpperCase();
+if (/^[A-Z2-9]{4}$/.test(fromHash)) {
+  $("#join-code").value = fromHash;
+  connect(fromHash, $("#nickname").value.trim() || "Anonymous elf", null);
+}

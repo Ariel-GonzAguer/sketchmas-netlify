@@ -1,0 +1,20 @@
+{
+  "name": "sketchmas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A live multiplayer drawing-and-guessing party game for the holidays, powered by Netlify Server.",
+  "scripts": {
+    "dev": "netlify dev",
+    "test": "node --test 'test/*.test.mjs'",
+    "start": "node netlify/server/index.mjs"
+  },
+  "dependencies": {
+    "@netlify/server": "^0.1.6",
+    "express": "^5.1.0",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

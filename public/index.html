@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sketchmas — draw, guess, laugh</title>
+  <meta name="description" content="A live multiplayer drawing-and-guessing party game for the holidays. One room link, up to 8 friends, five ways to be wrong about a snowman." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🎨</text></svg>" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <!-- ---------- home ---------- -->
+  <section id="view-home" class="view">
+    <div class="card hero">
+      <h1>🎨 Sketchmas</h1>
+      <p class="tagline">Draw it. Guess it. Ruin friendships over a snowman.</p>
+      <div class="row">
+        <div>
+          <label for="nickname">Your name</label>
+          <input id="nickname" maxlength="20" placeholder="Anonymous elf" autocomplete="off" />
+        </div>
+      </div>
+      <div class="row two">
+        <button id="btn-create" class="primary">Create a room</button>
+        <div class="join">
+          <input id="join-code" placeholder="CODE" maxlength="4" autocomplete="off" class="code-input" />
+          <button id="btn-join">Join</button>
+        </div>
+      </div>
+      <p class="fineprint">Pick your word pack:
+        <select id="pack">
+          <option value="holidays" selected>Holiday classics</option>
+          <option value="tico">Tico holiday (Costa Rica)</option>
+          <option value="party">Party &amp; potluck</option>
+        </select>
+      </p>
+    </div>
+  </section>
+
+  <!-- ---------- lobby ---------- -->
+  <section id="view-lobby" class="view hidden">
+    <div class="card">
+      <h2>Room <span id="room-code" class="code"></span></h2>
+      <p class="hint">Share the code — the room holds <b id="player-count">0</b>/8 elves. The host starts when everyone's in.</p>
+      <ul id="lobby-players" class="players"></ul>
+      <div class="row">
+        <button id="btn-start" class="primary">Start the game</button>
+        <button id="btn-leave">Leave</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- game ---------- -->
+  <section id="view-game" class="view hidden">
+    <header class="gamebar">
+      <span class="badge"><span id="g-mode">classic</span> · round <span id="g-round">1/5</span></span>
+      <span id="g-timer" class="timer">90</span>
+      <span class="badge" id="g-word">????</span>
+    </header>
+    <div class="board">
+      <div class="canvas-wrap">
+        <canvas id="canvas" width="800" height="600"></canvas>
+        <div id="g-overlay" class="overlay hidden"></div>
+        <div class="tools" id="tools">
+          <input type="color" id="color" value="#1d4ed8" title="Color" />
+          <input type="range" id="width" min="2" max="24" value="4" title="Brush size" />
+          <button id="btn-eraser">🧽</button>
+          <button id="btn-clear">Clear</button>
+          <button id="btn-skip" class="danger">Skip word</button>
+        </div>
+      </div>
+      <aside class="side">
+        <ul id="g-players" class="players small"></ul>
+        <div id="chat" class="chat"></div>
+        <form id="chat-form">
+          <input id="chat-input" placeholder="guess here…" maxlength="80" autocomplete="off" />
+          <button>Send</button>
+        </form>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ---------- scores ---------- -->
+  <section id="view-scores" class="view hidden">
+    <div class="card">
+      <h2 id="scores-title">Scores</h2>
+      <ol id="scores-list" class="players"></ol>
+      <div class="row">
+        <button id="btn-again" class="primary">Play again</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="/app.js"></script>
+</body>
+</html>
