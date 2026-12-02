@@ -72,7 +72,7 @@ button.danger { background: var(--danger); border: none; }
 /* ---------- game ---------- */
 .gamebar {
   position: fixed; inset: 0 0 auto 0; z-index: 5;
-  display: flex; justify-content: center; align-items: center; gap: 12px;
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px;
   padding: 10px 16px; background: rgba(15, 23, 41, .92);
   border-bottom: 1px solid var(--line); backdrop-filter: blur(6px);
 }
@@ -164,4 +164,27 @@ button.react {
 #phone-form { display: flex; gap: 8px; }
 #phone-form input { flex: 1; }
 .fineprint label { cursor: pointer; }
+
+/* ---------- focus & touch ---------- */
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+button.react { min-width: 44px; min-height: 44px; font-size: 22px; }
+
+/* ---------- final podium ---------- */
+#scores-list li.podium {
+  font-size: 18px; font-weight: 700;
+  border-color: var(--accent-2);
+  padding: 12px 16px;
+}
+#scores-list li.podium .medal { margin-right: 8px; }
+#scores-list li.podium:first-child {
+  background: linear-gradient(90deg, rgba(255, 209, 102, .18), transparent);
+  border-width: 2px;
+}
+#scores-title { margin-top: 0; }
+
+/* timer freeze pulse */
+.timer.frozen { color: #7dd3fc; }
 

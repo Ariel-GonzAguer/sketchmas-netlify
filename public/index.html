@@ -68,7 +68,7 @@
     </div>
     <div class="board">
       <div class="canvas-wrap">
-        <canvas id="canvas" width="800" height="600"></canvas>
+        <canvas id="canvas" width="800" height="600" aria-label="Drawing canvas: the artist draws here, everyone guesses in the chat"></canvas>
         <div id="g-overlay" class="overlay hidden"></div>
         <div class="tools" id="tools">
           <input type="color" id="color" value="#1d4ed8" title="Color" />
@@ -79,13 +79,13 @@
           <button id="btn-snowbomb" class="powerup" title="Wipe the canvas (30 pts)">💣 30</button>
         </div>
       </div>
-      <aside class="side">
-        <ul id="g-players" class="players small"></ul>
-        <div class="powerups" id="guesser-powerups">
+    <aside class="side">
+        <ul id="g-players" class="players small" aria-label="Players and scores"></ul>
+        <div class="powerups" id="guesser-powerups" aria-label="Power-ups">
           <button class="powerup" data-kind="hint" title="Reveal one letter (35 pts)">🔤 35</button>
           <button class="powerup" data-kind="freeze" title="+10s on the clock (25 pts)">⏱️ 25</button>
         </div>
-        <div id="chat" class="chat"></div>
+        <div id="chat" class="chat" role="log" aria-live="polite" aria-label="Chat and guesses"></div>
         <form id="chat-form">
           <input id="chat-input" placeholder="guess here…" maxlength="80" autocomplete="off" />
           <button>Send</button>

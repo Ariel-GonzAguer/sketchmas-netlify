@@ -27,6 +27,7 @@ function connect(code, nickname, existingId) {
   ws.addEventListener("close", (ev) => {
     // 1012 = server restarting (deploy / instance swap): reconnect at once
     if (ev.code === 1012) return connect(code, nickname, me?.id);
+    sys("Connection lost — reconnecting…");
     setTimeout(() => { if (joinedCode) connect(joinedCode, nickname, me?.id); }, 1500);
   });
   ws.addEventListener("message", (ev) => {
@@ -58,7 +59,7 @@ function handle(msg) {
     stroke: () => drawStroke(msg.stroke),
     chat: () => addChat(msg.nickname, msg.text),
     "correct-guess": () => {
-      const el = addChat(msg.nickname, `guessed it! +${msg.points}`, "win");
+      addChat(msg.nickname, `guessed it! +${msg.points}`, "win");
       renderPlayers(msg.state);
     },
     "round-over": () => {
@@ -69,6 +70,8 @@ function handle(msg) {
     reaction: () => emojiRain(msg.emoji),
     freeze: () => {
       sys(`${msg.by} froze the clock — +10 seconds.`);
+      $("#g-timer").classList.add("frozen");
+      setTimeout(() => $("#g-timer").classList.remove("frozen"), 1200);
       startTimer({ roundEndsAt: msg.until, turnEndsAt: null });
     },
     hint: () => {
@@ -151,6 +154,7 @@ function onRoundStart(msg) {
   strokes = [];
   redrawAll();
   $("#g-hint").style.display = "none";
+  $("#g-timer").classList.remove("frozen");
   $("#g-word").textContent = amArtist ? $("#g-word").textContent : "????";
   toolsEnabled(false);
   $("#phone-form").classList.add("hidden");
@@ -231,9 +235,6 @@ function redrawAll() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   for (const s of strokes) drawStroke(s);
 }
-
-// blind mode: the artist draws on a frozen backdrop (no live feedback)
-let blindSaved = null;
 
 function beginStroke() { return { color: $("#color").value, width: Number($("#width").value), points: [] }; }
 let current = null;
@@ -365,7 +366,13 @@ $("#btn-leave").addEventListener("click", () => {
   ws = null; joinedCode = null;
   show("home");
 });
+$("#join-code").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") $("#btn-join").click();
+});
+
 $("#btn-again").addEventListener("click", () => {
+  // the room survives on the server: back to the lobby for a rematch
+  if (joinedCode) { show("lobby"); return; }
   show("home");
 });
 
@@ -382,6 +389,38 @@ function addChat(nickname, text, cls = "") {
   box.scrollTop = box.scrollHeight;
   return line;
 }
+// ---------- final podium ----------
+
+function showScores(standings) {
+  show("scores");
+  const list = $("#scores-list");
+  const medals = ["🥇", "🥈", "🥉"];
+  const top = standings.slice(0, 3);
+  const rest = standings.slice(3);
+  $("#scores-title").textContent =
+    top.length ? `${medals[0]} ${top[0].nickname} takes the crown!` : "Scores";
+  list.replaceChildren(
+    ...top.map((p, i) => {
+      const li = document.createElement("li");
+      li.className = "podium";
+      li.innerHTML = `<span class="medal"></span><span class="name"></span><span class="pts"></span>`;
+      li.querySelector(".medal").textContent = medals[i];
+      li.querySelector(".name").textContent = p.nickname;
+      li.querySelector(".pts").textContent = `${p.score} pts`;
+      if (p.id === me?.id) li.classList.add("me");
+      return li;
+    }),
+    ...rest.map((p) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="name"></span><span class="pts"></span>`;
+      li.querySelector(".name").textContent = p.nickname;
+      li.querySelector(".pts").textContent = `${p.score} pts`;
+      if (p.id === me?.id) li.classList.add("me");
+      return li;
+    }),
+  );
+}
+
 function sys(text) { addChat("✨", text, "sys"); }
 
 function send(obj) {
